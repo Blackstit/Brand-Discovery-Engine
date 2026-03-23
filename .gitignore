@@ -1,0 +1,10 @@
+config.json
+.env
+*.pyc
+__pycache__/
+.venv/
+venv/
+.DS_Store
+*.log
+brand_discovery_report.csv
+brand_discovery_summary_ru.txt

@@ -1,0 +1,129 @@
+{
+  "readme_config": "Скопируйте в config.json. Секреты: .env (см. .env.example) или env — приоритет выше api_keys в JSON. SearchAPI: Meta + Google Trends. Док: searchapi.io/docs/meta-ad-library-api и /docs/google-trends",
+
+  "api_keys": {
+    "rapidapi": "",
+    "searchapi": "",
+    "openai": "",
+    "ahrefs": "",
+    "semrush": "",
+    "keywordtool": "",
+    "meta_ads_library": "",
+    "ad_spy_tool": "",
+    "serpapi": "",
+    "google_custom_search_key": "",
+    "google_custom_search_cx": ""
+  },
+
+  "data_sources": {
+    "ads": {
+      "primary_source": "rapidapi",
+      "notes_primary_source": "searchapi_meta = SearchAPI.io Meta Ad Library; rapidapi = страницы по ключу; mock = модель.",
+      "searchapi_meta": {
+        "country": "ALL",
+        "active_status": "active",
+        "ad_type": "all",
+        "timeout_sec": 60,
+        "notes": "Параметры как в доке SearchAPI (country, ad_type, active_status)."
+      },
+      "rapidapi_facebook_keyword_search": {
+        "enabled": true,
+        "host": "facebook-pages-scraper2.p.rapidapi.com",
+        "endpoint": "/fetch_search_ads_keywords",
+        "notes": "Прокси присутствия бренда в Meta (страницы по ключу), не равно Ads Library."
+      },
+      "meta_ads_library": {
+        "enabled": false,
+        "graph_api_version": "v21.0",
+        "notes": "Прямой Marketing API Meta — отдельные токены."
+      },
+      "third_party_spy": {
+        "enabled": false,
+        "provider_name": "adheart_or_analog",
+        "base_url": "",
+        "notes": "Ad intelligence / spy."
+      }
+    },
+    "search_seo": {
+      "mode": "mock",
+      "notes": "Брендовые запросы: частотка, KD, рост/падение по странам.",
+      "ahrefs": {
+        "enabled": false,
+        "api_base": "https://api.ahrefs.com"
+      },
+      "semrush": {
+        "enabled": false,
+        "api_base": "https://api.semrush.com"
+      }
+    },
+    "trends": {
+      "mode": "mock",
+      "notes": "mode=searchapi — Google Trends через SearchAPI.io (тот же ключ, что и для Meta Ad Library).",
+      "searchapi": {
+        "geo": "",
+        "time": "today 3-m",
+        "region": "COUNTRY",
+        "fetch_geo_map": true,
+        "timeout_sec": 60,
+        "notes_geo": "Пусто или Worldwide — в запрос не передаём geo (SearchAPI 400 на Worldwide). Иначе ISO, напр. US, BR."
+      },
+      "keywordtool": {
+        "enabled": false,
+        "api_base": "https://api.keywordtool.io"
+      },
+      "google_trends_proxy": {
+        "enabled": false,
+        "notes": "Заменено на SearchAPI.io engine=google_trends (см. searchapi выше)."
+      }
+    },
+    "competitor_links": {
+      "mode": "mock_donor_base",
+      "notes": "Анкоры и доноры по списку площадок.",
+      "ahrefs_backlinks": {
+        "enabled": false
+      },
+      "semrush_backlinks": {
+        "enabled": false
+      }
+    }
+  },
+
+  "rapidapi": {
+    "enabled": true,
+    "fb_country": "ALL"
+  },
+
+  "openai": {
+    "enabled": false,
+    "model": "gpt-4o-mini",
+    "base_url": "https://api.openai.com/v1",
+    "timeout_sec": 120,
+    "summary_system_prompt": "Ты аналитик iGaming и SEO. Пиши по-русски, кратко и по делу: выводы для решения о запуске монобрендового сайта. Не выдумывай цифры вне переданной таблицы. Структура ответа: 1) Топ-3 бренда к запуску и почему 2) Сомнительные / отложить 3) Риски и что проверить вручную."
+  },
+
+  "paths": {
+    "donors_csv": "PRICE LIST.csv",
+    "output_csv": "brand_discovery_report.csv",
+    "summary_output": "brand_discovery_summary_ru.txt",
+    "donors_source_note": "Список доноров из ТЗ / OnlyOffice — замените путь при другой выгрузке."
+  },
+
+  "discovery": {
+    "brands": [
+      "bet365",
+      "Dream11",
+      "Betano",
+      "KTO",
+      "Parimatch",
+      "10Cric",
+      "STS",
+      "LvBet"
+    ],
+    "discover_random_n": 0,
+    "discover_seed": 42
+  },
+
+  "console": {
+    "quiet": false
+  }
+}
