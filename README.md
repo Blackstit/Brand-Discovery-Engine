@@ -1,69 +1,93 @@
 # Brand Discovery Engine
 
-Концепт и частичная автоматизация **комбайна оценки брендов онлайн-казино** для гипотезы монобрендовых сайтов: если бренд заметен в рекламе, растёт интерес в поиске/трендах и его уже тянут конкуренты ссылками — кандидат сильнее.
-
-[Репозиторий](https://github.com/Blackstit/Brand-Discovery-Engine)
+Автоматизация поиска и оценки молодых перспективных брендов онлайн-казино по GEO.
+Платформа собирает сигналы из рекламы, поиска, трендов и ссылочного профиля, рассчитывает взвешенный скор (0–100) и выдаёт рекомендацию.
 
 ---
 
-## Что делает система
+## Архитектура
 
-1. Для каждого бренда из входного списка собирает **четыре типа сигналов**: реклама (Meta), поиск/SEO (модель), Google Trends, «конкуренты» по базе доноров.
-2. **Нормализует** их в структуры данных и считает **взвешенный скор** (0–100).
-3. Выдаёт **итог**: уровень перспективности, текстовое объяснение на русском, **CSV** и опционально **саммари** (OpenAI или локальный шаблон).
-
-```mermaid
-flowchart LR
-  subgraph input [Вход]
-    B[Список брендов]
-    D[CSV доноров]
-  end
-  subgraph signals [Сигналы]
-    A[Реклама Meta / RapidAPI / мок]
-    S[Поиск SEO — мок]
-    T[Google Trends — SearchAPI / мок]
-    L[Анкоры на донорах — эвристика]
-  end
-  subgraph out [Выход]
-    CSV[brand_discovery_report.csv]
-    TXT[summary_ru.txt]
-  end
-  B --> A & S & T & L
-  D --> L
-  A & S & T & L --> V[Скоринг и вердикт]
-  V --> CSV & TXT
+```
+┌──────────────────────────────────────────────────────────┐
+│                   Вход                                   │
+│  GEO (страна) → автоматический поиск брендов             │
+│  или ручной список брендов                               │
+└────────────────────┬─────────────────────────────────────┘
+                     │
+        ┌────────────┼────────────┬──────────────┐
+        ▼            ▼            ▼              ▼
+   ┌─────────┐ ┌──────────┐ ┌──────────┐ ┌───────────┐
+   │ Реклама │ │   SEO    │ │  Тренды  │ │  Ссылки   │
+   │  (22%)  │ │  (28%)   │ │  (18%)   │ │  (32%)    │
+   ├─────────┤ ├──────────┤ ├──────────┤ ├───────────┤
+   │ Apify   │ │DataForSEO│ │DataForSEO│ │ CSV база  │
+   │ Meta Ad │ │ Keywords │ │ Trends   │ │ доноров   │
+   │ Library │ │ Data API │ │ Graph+Map│ │           │
+   │   +     │ │          │ │          │ │           │
+   │SearchAPI│ │          │ │          │ │           │
+   │ TikTok  │ │          │ │          │ │           │
+   └────┬────┘ └────┬─────┘ └────┬─────┘ └─────┬─────┘
+        │           │            │              │
+        └───────────┴────────┬───┴──────────────┘
+                             ▼
+                   ┌──────────────────┐
+                   │  Scoring Engine  │
+                   │  Нормализация    │
+                   │  + взвешенный    │
+                   │    агрегат       │
+                   └────────┬─────────┘
+                            ▼
+               ┌────────────────────────┐
+               │ Вердикт: 0–100 баллов │
+               │ Tier: высокая/средняя/ │
+               │        низкая          │
+               │ Narrative + risk flags │
+               │ CSV-отчёт + саммари    │
+               └────────────────────────┘
 ```
 
 ---
 
-## Соответствие тестовому заданию
+## Ключевые возможности
 
-| Требование ТЗ | Реализация |
-|---------------|------------|
-| Находит бренды из разных источников | **Частично:** основной режим — **заданный список** (`config` / CLI). Есть **мок** «дискавери» (`--discover N`) как задел под выгрузку spy; **живое извлечение имён из рекламы в общий пул** не вынесено в отдельный прод-модуль. |
-| Реклама (Meta / spy) | **Да:** [SearchAPI.io Meta Ad Library](https://www.searchapi.io/docs/meta-ad-library-api) и/или **RapidAPI** (поиск страниц Facebook по ключу), либо **мок**. |
-| Поиск и SEO | **Мок** (частотка, KD, YoY) — структура под Ahrefs/Semrush заложена в конфиге. |
-| Google Trends / Keywordtool | **SearchAPI.io Google Trends** ([док](https://www.searchapi.io/docs/google-trends)): interest over time, карта регионов, эвристика «устойчивый / всплеск / просадка». Keywordtool API не подключался (в ТЗ допускаются моки). |
-| Ссылки конкурентов | **Да:** CSV со списком доноров (по умолчанию `PRICE LIST.csv` из ТЗ) — подсчёт анкорных «попаданий» по бренду и агрегаты по донорам. |
-| Таблица / CSV + вывод «брать или нет — почему» | **Да:** колонки по каналам, `narrative_ru`, `recommendation`, `risk_flags`. |
-| Без тяжёлого UI | **Консоль:** `argparse` + опциональное меню `--ui`. |
+### GEO-дискавери
+Ввод страны (ISO-код или название на любом языке) → автоматическая генерация iGaming-запросов → поиск активных рекламодателей через Apify/SearchAPI Meta Ad Library → фильтрация и дедупликация брендов → оценка.
 
-Акцент проверки (как в ТЗ): **как разбита задача**, как **склеены источники**, как **решение объясняется** текстом, а не одной цифрой.
+### Мультиисточниковая оценка
+
+| Сигнал | Источник | Что измеряет |
+|--------|----------|-------------|
+| **Реклама** (22%) | Apify Meta Ad Library, SearchAPI Meta/TikTok | Количество креативов, уникальные рекламодатели, динамика 30д, GEO-охват |
+| **SEO** (28%) | DataForSEO Keywords Data API | Поисковый объём бренда, конкуренция, YoY-динамика |
+| **Тренды** (18%) | DataForSEO Google Trends (Graph + Map) | Устойчивость интереса, расширение на новые GEO, 90д-изменение |
+| **Ссылки** (32%) | Анализ CSV базы доноров | Анкоры, уникальные доноры, DR-взвешенная оценка |
+
+### Умный скоринг
+- Если реальные данные для сигнала недоступны, его **вес обнуляется** и перераспределяется между реальными сигналами
+- Никаких случайных mock-данных в боевом режиме — только реальные API или нейтральные значения
+- Risk-флаги указывают, какие сигналы были недоступны
+
+### Отказоустойчивость
+- DataForSEO Trends: если данные по стране пустые → retry Worldwide
+- Apify → fallback на SearchAPI для Meta Ads
+- Mock-режим для тестирования без трат API-токенов
 
 ---
 
 ## Источники данных
 
-| Канал | Реализация | Переменные / конфиг |
-|--------|------------|---------------------|
-| Meta Ads Library | `searchapi_meta_ads.py` → SearchAPI | `SEARCHAPI_API_KEY`, `data_sources.ads.primary_source = searchapi_meta` |
-| Facebook pages (прокси присутствия) | `rapidapi_facebook_pages.py` | `RAPIDAPI_KEY`, `primary_source = rapidapi` |
-| Google Trends | `searchapi_google_trends.py` | тот же SearchAPI, `data_sources.trends.mode = searchapi` |
-| SEO | мок в `main.py` | `data_sources.search_seo.mode` (задел под API) |
-| Доноры и анкоры | `link_collector.py` | `paths.donors_csv` |
-| Саммари | `openai_summary.py` | `OPENAI_API_KEY`, `openai.enabled` |
-
-**Секреты:** приоритет **переменные окружения и `.env`** выше, чем поля `api_keys` в `config.json` (файл с ключами в репозиторий не кладём — см. `.gitignore`).
+| Канал | Модуль | API | Конфиг |
+|-------|--------|-----|--------|
+| Meta Ads Library | `apify_meta_ads.py` | Apify (async workflow) | `apify_token`, `ads.primary_source = apify_meta` |
+| Meta Ads Library | `searchapi_meta_ads.py` | SearchAPI.io | `searchapi_api_key`, `ads.primary_source = searchapi_meta` |
+| TikTok Ads | `searchapi_tiktok_ads.py` | SearchAPI.io | тот же ключ |
+| Facebook Pages | `rapidapi_facebook_pages.py` | RapidAPI | `rapidapi_key` |
+| SEO Keywords | `main.py → seo_from_dataforseo()` | DataForSEO Keywords Data | `dataforseo_login`, `dataforseo_password` |
+| Google Trends | `dataforseo_trends.py` | DataForSEO Trends Explore | тот же логин/пароль |
+| Google Trends | `searchapi_google_trends.py` | SearchAPI.io | `searchapi_api_key`, `trends.mode = searchapi` |
+| Доноры/анкоры | `link_collector.py` | Локальный CSV | `paths.donors_csv` |
+| AI-саммари | `openai_summary.py` | OpenAI / совместимый | `openai.enabled`, `openai_key` |
+| GEO-дискавери | `geo_brand_discovery.py` | Apify или SearchAPI | автоматический выбор |
 
 ---
 
@@ -73,14 +97,14 @@ flowchart LR
 git clone https://github.com/Blackstit/Brand-Discovery-Engine.git
 cd Brand-Discovery-Engine
 python3 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 cp config.example.json config.json
 cp .env.example .env
-# Заполните .env при необходимости (или оставьте мок-режимы)
+# Заполните .env ключами API
 ```
 
-В корень положите выгрузку доноров из ТЗ как **`PRICE LIST.csv`** (или укажите путь в `config.json` → `paths.donors_csv`).
+В корень положите CSV с базой доноров (по умолчанию `PRICE LIST.csv`).
 
 ---
 
@@ -90,76 +114,96 @@ cp .env.example .env
 # Интерактивное меню
 python3 main.py --ui
 
-# Один прогон по брендам из config
+# Прогон по брендам из config
 python3 main.py
 
-# Явный список брендов, без OpenAI-саммари
-python3 main.py --brands bet365,Betano --no-ai-summary
+# Явный список брендов
+python3 main.py --brands "LV BET,Betclic,STS" --no-ai-summary
 
-# Только моки (без внешних API)
+# Только mock (без внешних API)
 python3 main.py --ads-source mock --trends-source mock --no-ai-summary
 
-# Мок «дискавери»: N случайных имён из внутреннего пула (демо этапа 1)
+# Мок «дискавери»
 python3 main.py --discover 8 --no-ai-summary
 ```
 
-Скрипты:
-
-- `./scripts/run_test_mock.sh` — быстрый прогон без API.
-- `./scripts/run_test_searchapi.sh` — Meta + Trends через SearchAPI (нужен ключ в env).
-
-Артефакты по умолчанию: `brand_discovery_report.csv`, `brand_discovery_summary_ru.txt` (если не передан `--no-ai-summary`).
-
----
-
-## Конфигурация (`config.json`)
-
-Копируйте из `config.example.json`. Важные узлы:
-
-- `data_sources.ads.primary_source` — `rapidapi` | `searchapi_meta` | `mock`
-- `data_sources.trends.mode` — `mock` | `searchapi`
-- `data_sources.trends.searchapi` — `time`, `geo`, `fetch_geo_map`, …
-- `discovery.brands` — список кандидатов для прогона
-- `openai` — опциональное текстовое саммари по таблице вердиктов
-
-Подробности загрузки: `app_config.py` (`load_merged_config`).
+При использовании через веб-платформу (SEO Platform):
+- GEO-дискавери: ввод страны → автоматический поиск и оценка
+- Режим брендов: ввод списка → оценка каждого
+- Mock-режим: тестирование без затрат API-токенов
+- Инкрементальный прогресс: результаты появляются по мере анализа
 
 ---
 
-## Структура репозитория
+## Конфигурация
+
+Копируйте `config.example.json` → `config.json`.
+
+### Основные параметры
+
+| Параметр | Значения | Описание |
+|----------|----------|----------|
+| `data_sources.ads.primary_source` | `apify_meta`, `searchapi_meta`, `rapidapi`, `mock` | Источник рекламных данных |
+| `data_sources.trends.mode` | `dataforseo`, `searchapi`, `mock` | Источник трендов |
+| `api_keys.dataforseo_login` | email | Логин DataForSEO |
+| `api_keys.dataforseo_password` | string | Пароль DataForSEO |
+| `api_keys.apify_token` | string | Токен Apify API |
+| `api_keys.searchapi` | string | Ключ SearchAPI.io |
+| `discovery.brands` | список | Бренды для оценки |
+| `paths.donors_csv` | путь | CSV база доноров |
+| `openai.enabled` | bool | Генерация AI-саммари |
+
+Приоритет: переменные окружения / `.env` > `config.json`.
+
+---
+
+## Структура проекта
 
 | Файл | Назначение |
-|------|------------|
-| `main.py` | Пайплайн, сигналы, скоринг, CSV, CLI |
-| `app_config.py` | Слияние JSON + env + `.env` |
-| `searchapi_client.py` | Общий HTTP-клиент SearchAPI.io |
-| `searchapi_meta_ads.py` | Meta Ad Library |
-| `searchapi_google_trends.py` | Google Trends |
-| `rapidapi_facebook_pages.py` | RapidAPI Facebook pages |
-| `link_collector.py` | Доноры и анкоры |
-| `openai_summary.py` | Саммари |
+|------|-----------|
+| `main.py` | Пайплайн: сигналы → нормализация → скоринг → вердикт → CSV |
+| `app_config.py` | Загрузка конфигурации (JSON + env + .env) |
+| `geo_brand_discovery.py` | GEO-дискавери: резолвинг стран, генерация запросов, извлечение брендов |
+| `dataforseo_trends.py` | DataForSEO Google Trends API (Graph + Map) |
+| `apify_meta_ads.py` | Apify Meta Ad Library (async: start → poll → fetch) |
+| `searchapi_meta_ads.py` | SearchAPI.io Meta Ad Library |
+| `searchapi_tiktok_ads.py` | SearchAPI.io TikTok Ads Library |
+| `searchapi_google_trends.py` | SearchAPI.io Google Trends |
+| `rapidapi_facebook_pages.py` | RapidAPI поиск Facebook-страниц |
+| `link_collector.py` | Анализ ссылочного профиля по базе доноров |
+| `openai_summary.py` | AI-саммари по таблице вердиктов |
 | `console_ui.py` | Консольное меню |
-| `config.example.json` | Шаблон настроек |
-| `.env.example` | Шаблон секретов |
+| `searchapi_client.py` | HTTP-клиент SearchAPI.io |
 
 ---
 
-## Скоринг (кратко)
+## Скоринг
 
-Веса по умолчанию: реклама **0.22**, поиск **0.28**, тренды **0.18**, ссылки **0.32**. Подсчёт нормализованных подбаллов по каналам → итог 0–100, уровень **высокая / средняя / низкая**, флаги рисков и нарратив. Детали — функции `score_*` и `aggregate_verdict` в `main.py`.
+Базовые веса: реклама **0.22**, SEO **0.28**, тренды **0.18**, ссылки **0.32**.
+
+Если реальные данные по сигналу отсутствуют:
+- Сигнал получает **вес 0**
+- Его доля перераспределяется между остальными сигналами пропорционально
+- В risk_flags указано, какие данные были недоступны
+
+Итог: скор 0–100, уровень **высокая / средняя / низкая**, рекомендация, нарратив на русском.
+
+Детали: функции `score_*` и `aggregate_verdict` в `main.py`.
 
 ---
 
-## Ограничения и честные допущения
+## Пример результата
 
-- **Дискавери имён** из живой рекламы в виде отдельного конвейера **не реализован**; есть оценка **уже заданных** брендов и мок первого этапа.
-- **SEO** — симуляция; готовы слоты под Ahrefs/Semrush.
-- **Анкоры** — эвристика по базе доноров, не полный краул бэклинков.
+| Бренд | Скор | Реклама | SEO | Тренды | Tier |
+|-------|------|---------|-----|--------|------|
+| STS | 88.7 | SearchAPI Meta+TikTok | DataForSEO: 2.2M vol, KD 6 | DataForSEO: +8.2% | Высокая |
+| Betclic | 82.3 | SearchAPI Meta+TikTok | DataForSEO: 5M vol, KD 6 | DataForSEO: +30.3% YoY | Высокая |
+| LV BET | 70.3 | SearchAPI Meta+TikTok | DataForSEO: 27K vol, KD 23 | DataForSEO: -16.6% | Средняя |
 
-Это сознательно вписывается в формулировку ТЗ: *реальные сервисы, моки или тестовые данные — как удобнее*, с упором на архитектуру и объяснимость.
+Все данные — реальные API, ни одного mock.
 
 ---
 
 ## Лицензия
 
-Учебный / тестовый проект — при использовании укажите источник.
+Проприетарный проект. При использовании укажите источник.

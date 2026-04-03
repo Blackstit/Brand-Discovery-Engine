@@ -6,5 +6,11 @@ __pycache__/
 venv/
 .DS_Store
 *.log
+
+# Runtime artifacts
 brand_discovery_report.csv
 brand_discovery_summary_ru.txt
+verdicts*.json
+discovered_brands.json
+meta.json
+worker_*.txt

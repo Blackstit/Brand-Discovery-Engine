@@ -65,14 +65,26 @@ class AppConfig:
     google_custom_search_key: str = ""
     google_custom_search_cx: str = ""
     searchapi_api_key: str = ""
+    dataforseo_login: str = ""
+    dataforseo_password: str = ""
+    apify_token: str = ""
 
     data_sources: dict[str, Any] = field(default_factory=dict)
 
     ads_primary_source: str = "rapidapi"
+    apify_max_ads: int = 50
+    apify_poll_interval: float = 10.0
+    apify_max_wait: float = 600.0
     searchapi_meta_country: str = "ALL"
     searchapi_meta_active_status: str = "active"
     searchapi_meta_ad_type: str = "all"
     searchapi_timeout_sec: float = 60.0
+
+    searchapi_tiktok_enabled: bool = True
+    searchapi_tiktok_country: str = "ALL"
+    searchapi_tiktok_time_period: str = ""
+    searchapi_tiktok_sort_by: str = "last_shown_date_newest_to_oldest"
+    searchapi_tiktok_timeout_sec: float = 60.0
 
     trends_mode: str = "mock"
     searchapi_trends_geo: str = ""
@@ -80,6 +92,7 @@ class AppConfig:
     searchapi_trends_region: str = "COUNTRY"
     searchapi_trends_fetch_geo_map: bool = True
     searchapi_trends_timeout_sec: float = 60.0
+    dataforseo_trends_timeout_sec: float = 60.0
 
     rapidapi_enabled: bool = True
     fb_country: str = "ALL"
@@ -118,6 +131,8 @@ class AppConfig:
             "google_custom_search_key": slot("gcs_key", self.google_custom_search_key),
             "google_custom_search_cx": slot("gcs_cx", self.google_custom_search_cx),
             "searchapi": slot("searchapi", self.searchapi_api_key),
+            "dataforseo": slot("dataforseo", self.dataforseo_login),
+            "apify": slot("apify", self.apify_token),
         }
         return {
             "config_path": str(self.config_path) if self.config_path else None,
@@ -128,6 +143,9 @@ class AppConfig:
             "searchapi_meta_country": self.searchapi_meta_country,
             "searchapi_meta_active_status": self.searchapi_meta_active_status,
             "searchapi_meta_ad_type": self.searchapi_meta_ad_type,
+            "searchapi_tiktok_enabled": self.searchapi_tiktok_enabled,
+            "searchapi_tiktok_country": self.searchapi_tiktok_country,
+            "searchapi_tiktok_sort_by": self.searchapi_tiktok_sort_by,
             "trends_mode": self.trends_mode,
             "searchapi_trends_geo": self.searchapi_trends_geo or "(из primary_geo или Worldwide)",
             "searchapi_trends_time": self.searchapi_trends_time,
@@ -231,6 +249,19 @@ def load_merged_config(explicit_config: Path | None = None) -> AppConfig:
         os.environ.get("SEARCHAPI_IO_API_KEY"),
         keys.get("searchapi"),
     )
+    dataforseo_login = _first_nonempty(
+        os.environ.get("DATAFORSEO_LOGIN"),
+        keys.get("dataforseo_login"),
+    )
+    dataforseo_password = _first_nonempty(
+        os.environ.get("DATAFORSEO_PASSWORD"),
+        keys.get("dataforseo_password"),
+    )
+    apify_token = _first_nonempty(
+        os.environ.get("APIFY_TOKEN"),
+        os.environ.get("APIFY_API_TOKEN"),
+        keys.get("apify_token"),
+    )
 
     donors_rel = paths.get("donors_csv") or "PRICE LIST.csv"
     out_rel = paths.get("output_csv") or "brand_discovery_report.csv"
@@ -253,8 +284,15 @@ def load_merged_config(explicit_config: Path | None = None) -> AppConfig:
         rapidapi_enabled = bool(fb_kw.get("enabled"))
 
     ads_primary_source = str(ads_cfg.get("primary_source") or "rapidapi").strip().lower()
-    if ads_primary_source not in ("rapidapi", "searchapi_meta", "mock"):
+    if ads_primary_source not in ("rapidapi", "searchapi_meta", "apify_meta", "mock"):
         ads_primary_source = "rapidapi"
+
+    apify_cfg = ads_cfg.get("apify_meta")
+    if not isinstance(apify_cfg, dict):
+        apify_cfg = {}
+    apify_max_ads = int(apify_cfg.get("max_ads") or 50)
+    apify_poll_interval = float(apify_cfg.get("poll_interval") or 10)
+    apify_max_wait = float(apify_cfg.get("max_wait") or 600)
     sq_cfg = ads_cfg.get("searchapi_meta")
     if not isinstance(sq_cfg, dict):
         sq_cfg = {}
@@ -263,12 +301,28 @@ def load_merged_config(explicit_config: Path | None = None) -> AppConfig:
     searchapi_meta_ad_type = str(sq_cfg.get("ad_type") or "all").strip() or "all"
     searchapi_timeout_sec = float(sq_cfg.get("timeout_sec") or 60)
 
+    tt_cfg = ads_cfg.get("searchapi_tiktok")
+    if not isinstance(tt_cfg, dict):
+        tt_cfg = {}
+    searchapi_tiktok_enabled = bool(tt_cfg.get("enabled", True))
+    searchapi_tiktok_country = str(tt_cfg.get("country") or "ALL").strip() or "ALL"
+    searchapi_tiktok_time_period = str(tt_cfg.get("time_period") or "").strip()
+    searchapi_tiktok_sort_by = str(
+        tt_cfg.get("sort_by") or "last_shown_date_newest_to_oldest"
+    ).strip() or "last_shown_date_newest_to_oldest"
+    searchapi_tiktok_timeout_sec = float(tt_cfg.get("timeout_sec") or 60)
+
     trends_cfg = data_sources.get("trends")
     if not isinstance(trends_cfg, dict):
         trends_cfg = {}
     trends_mode = str(trends_cfg.get("mode") or "mock").strip().lower()
-    if trends_mode not in ("mock", "searchapi"):
+    if trends_mode not in ("mock", "searchapi", "dataforseo"):
         trends_mode = "mock"
+
+    dfs_cfg = trends_cfg.get("dataforseo")
+    if not isinstance(dfs_cfg, dict):
+        dfs_cfg = {}
+    dataforseo_trends_timeout_sec = float(dfs_cfg.get("timeout_sec") or 60)
     sq_tr = trends_cfg.get("searchapi")
     if not isinstance(sq_tr, dict):
         sq_tr = {}
@@ -292,18 +346,30 @@ def load_merged_config(explicit_config: Path | None = None) -> AppConfig:
         google_custom_search_key=google_custom_search_key,
         google_custom_search_cx=google_custom_search_cx,
         searchapi_api_key=searchapi_api_key,
+        dataforseo_login=dataforseo_login,
+        dataforseo_password=dataforseo_password,
+        apify_token=apify_token,
         data_sources=dict(data_sources),
         ads_primary_source=ads_primary_source,
+        apify_max_ads=apify_max_ads,
+        apify_poll_interval=apify_poll_interval,
+        apify_max_wait=apify_max_wait,
         searchapi_meta_country=searchapi_meta_country,
         searchapi_meta_active_status=searchapi_meta_active_status,
         searchapi_meta_ad_type=searchapi_meta_ad_type,
         searchapi_timeout_sec=searchapi_timeout_sec,
+        searchapi_tiktok_enabled=searchapi_tiktok_enabled,
+        searchapi_tiktok_country=searchapi_tiktok_country,
+        searchapi_tiktok_time_period=searchapi_tiktok_time_period,
+        searchapi_tiktok_sort_by=searchapi_tiktok_sort_by,
+        searchapi_tiktok_timeout_sec=searchapi_tiktok_timeout_sec,
         trends_mode=trends_mode,
         searchapi_trends_geo=searchapi_trends_geo,
         searchapi_trends_time=searchapi_trends_time,
         searchapi_trends_region=searchapi_trends_region,
         searchapi_trends_fetch_geo_map=searchapi_trends_fetch_geo_map,
         searchapi_trends_timeout_sec=searchapi_trends_timeout_sec,
+        dataforseo_trends_timeout_sec=dataforseo_trends_timeout_sec,
         rapidapi_enabled=rapidapi_enabled,
         fb_country=str(rp.get("fb_country") or "ALL").strip() or "ALL",
         openai_enabled=bool(oa.get("enabled", False)),

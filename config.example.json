@@ -1,14 +1,17 @@
 {
-  "readme_config": "Скопируйте в config.json. Секреты: .env (см. .env.example) или env — приоритет выше api_keys в JSON. SearchAPI: Meta + Google Trends. Док: searchapi.io/docs/meta-ad-library-api и /docs/google-trends",
+  "readme_config": "Секреты: .env или env (приоритет над api_keys в JSON). DataForSEO: Keywords + Trends. Apify: Meta Ad Library (async). SearchAPI: Meta + TikTok Ads + Google Trends (один ключ). Док: docs.dataforseo.com, apify.com/apify/facebook-ads-scraper, searchapi.io/docs",
 
   "api_keys": {
     "rapidapi": "",
     "searchapi": "",
     "openai": "",
     "ahrefs": "",
+    "dataforseo_login": "",
+    "dataforseo_password": "",
+    "apify_token": "",
+    "meta_ads_library": "",
     "semrush": "",
     "keywordtool": "",
-    "meta_ads_library": "",
     "ad_spy_tool": "",
     "serpapi": "",
     "google_custom_search_key": "",
@@ -17,74 +20,61 @@
 
   "data_sources": {
     "ads": {
-      "primary_source": "rapidapi",
-      "notes_primary_source": "searchapi_meta = SearchAPI.io Meta Ad Library; rapidapi = страницы по ключу; mock = модель.",
+      "primary_source": "apify_meta",
+      "notes_primary_source": "apify_meta = Apify Facebook Ads Scraper (async); searchapi_meta = Meta Ad Library через SearchAPI; rapidapi = Facebook pages; mock = модель.",
       "searchapi_meta": {
         "country": "ALL",
         "active_status": "active",
         "ad_type": "all",
+        "timeout_sec": 60
+      },
+      "searchapi_tiktok": {
+        "enabled": true,
+        "country": "ALL",
+        "time_period": "",
+        "sort_by": "last_shown_date_newest_to_oldest",
         "timeout_sec": 60,
-        "notes": "Параметры как в доке SearchAPI (country, ad_type, active_status)."
+        "notes": "TikTok Ads Library — тот же api_keys.searchapi."
+      },
+      "apify_meta": {
+        "max_ads": 50,
+        "poll_interval": 10,
+        "max_wait": 300,
+        "notes": "Apify Facebook Ads Scraper: async start → poll → fetch dataset. Токен в api_keys.apify_token."
       },
       "rapidapi_facebook_keyword_search": {
         "enabled": true,
         "host": "facebook-pages-scraper2.p.rapidapi.com",
-        "endpoint": "/fetch_search_ads_keywords",
-        "notes": "Прокси присутствия бренда в Meta (страницы по ключу), не равно Ads Library."
+        "endpoint": "/fetch_search_ads_keywords"
       },
       "meta_ads_library": {
         "enabled": false,
         "graph_api_version": "v21.0",
         "notes": "Прямой Marketing API Meta — отдельные токены."
-      },
-      "third_party_spy": {
-        "enabled": false,
-        "provider_name": "adheart_or_analog",
-        "base_url": "",
-        "notes": "Ad intelligence / spy."
       }
     },
     "search_seo": {
-      "mode": "mock",
-      "notes": "Брендовые запросы: частотка, KD, рост/падение по странам.",
-      "ahrefs": {
-        "enabled": false,
-        "api_base": "https://api.ahrefs.com"
-      },
-      "semrush": {
-        "enabled": false,
-        "api_base": "https://api.semrush.com"
-      }
+      "mode": "dataforseo",
+      "notes": "dataforseo = DataForSEO Keywords Data API (реальный объём, конкуренция, YoY). mock = случайные значения."
     },
     "trends": {
-      "mode": "mock",
-      "notes": "mode=searchapi — Google Trends через SearchAPI.io (тот же ключ, что и для Meta Ad Library).",
+      "mode": "dataforseo",
+      "notes": "dataforseo = DataForSEO Google Trends Explore (Graph + Map). searchapi = SearchAPI.io Google Trends. mock = модель.",
+      "dataforseo": {
+        "timeout_sec": 30,
+        "notes": "Логин/пароль в api_keys.dataforseo_login / dataforseo_password. Retry: если по стране < 2 точек → retry Worldwide."
+      },
       "searchapi": {
         "geo": "",
         "time": "today 3-m",
         "region": "COUNTRY",
         "fetch_geo_map": true,
-        "timeout_sec": 60,
-        "notes_geo": "Пусто или Worldwide — в запрос не передаём geo (SearchAPI 400 на Worldwide). Иначе ISO, напр. US, BR."
-      },
-      "keywordtool": {
-        "enabled": false,
-        "api_base": "https://api.keywordtool.io"
-      },
-      "google_trends_proxy": {
-        "enabled": false,
-        "notes": "Заменено на SearchAPI.io engine=google_trends (см. searchapi выше)."
+        "timeout_sec": 60
       }
     },
     "competitor_links": {
       "mode": "mock_donor_base",
-      "notes": "Анкоры и доноры по списку площадок.",
-      "ahrefs_backlinks": {
-        "enabled": false
-      },
-      "semrush_backlinks": {
-        "enabled": false
-      }
+      "notes": "Анкоры и доноры по списку площадок."
     }
   },
 
@@ -104,8 +94,7 @@
   "paths": {
     "donors_csv": "PRICE LIST.csv",
     "output_csv": "brand_discovery_report.csv",
-    "summary_output": "brand_discovery_summary_ru.txt",
-    "donors_source_note": "Список доноров из ТЗ / OnlyOffice — замените путь при другой выгрузке."
+    "summary_output": "brand_discovery_summary_ru.txt"
   },
 
   "discovery": {
